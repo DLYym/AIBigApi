@@ -1,0 +1,10 @@
+# Python 打包与运行产物
+.venv/
+build/
+dist/
+__pycache__/
+*.pyc
+*.spec
+
+# 本地环境与敏感文件
+.env
