@@ -1,0 +1,36 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_MS = {'planned': '已计划', 'active': '进行中', 'done': '已完成'} %}
+<section class="milestone-banner" style="--ms-color: {{ selected_milestone.color or '#3567e0' }}">
+  <div class="mb-head">
+    <div class="mb-title">
+      <span class="mb-flag" aria-hidden="true">◆</span>
+      <div>
+        <h2>{{ selected_milestone.title }}</h2>
+        <div class="mb-meta">
+          <span class="ms-status {{ selected_milestone.status }}">{{ ZH_MS.get(selected_milestone.status, selected_milestone.status) }}</span>
+          {% for proj in selected_milestone.projects %}
+            <span class="project" style="background: {{ project_colors.get(proj, '#2e6fd8') }}22; color: {{ project_colors.get(proj, '#2e6fd8') }}">{{ proj }}</span>
+          {% endfor %}
+          {% if selected_milestone.target_date %}<span class="mb-target">🎯 {{ selected_milestone.target_date }}</span>{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="mb-actions">
+      <button class="btn-link" hx-get="/milestones/{{ selected_milestone.id }}/panel?view={{ filters.view }}{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#task-panel" hx-swap="innerHTML">打开详情</button>
+      <button class="pill clear" hx-get="/partials/main?view={{ filters.view }}{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#app-main" hx-swap="outerHTML">清除里程碑</button>
+    </div>
+  </div>
+  <div class="mb-rollup">
+    <div class="mb-progress" title="{{ rollup.progress }}% 完成">
+      <div style="width: {{ rollup.progress }}%; background: {{ selected_milestone.color or '#3567e0' }}"></div>
+    </div>
+    <div class="mb-stats">
+      <span><strong>{{ rollup.total }}</strong> 个任务</span>
+      <span class="done"><strong>{{ rollup.done }}</strong> 已完成</span>
+      <span class="working"><strong>{{ rollup.working }}</strong> 进行中</span>
+      <span class="blocked"><strong>{{ rollup.blocked }}</strong> 受阻</span>
+      <span><strong>{{ rollup.progress }}%</strong> 完成</span>
+      {% if rollup.next_due %}<span>最近截止 {{ rollup.next_due }}</span>{% endif %}
+    </div>
+  </div>
+</section>

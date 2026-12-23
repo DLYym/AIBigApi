@@ -1,0 +1,54 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_PRIORITY = {'low': '低', 'normal': '普通', 'high': '高', 'critical': '紧急'} %}
+<section class="panel">
+  <div class="panel-heading">
+    <h2>任务列表</h2>
+    <span>{{ model.total }} 个任务</span>
+  </div>
+  {% if model.tasks %}
+    <table class="task-table">
+      <thead>
+        <tr>
+          <th>
+            <button class="table-sort{% if filters.sort == 'title' %} active{% endif %}" hx-get="/partials/main?view=list&sort=title{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">标题</button>
+          </th>
+          <th>
+            <button class="table-sort{% if filters.sort == 'project' %} active{% endif %}" hx-get="/partials/main?view=list&sort=project{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">项目</button>
+          </th>
+          <th>
+            <button class="table-sort{% if filters.sort == 'status' %} active{% endif %}" hx-get="/partials/main?view=list&sort=status{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">状态</button>
+          </th>
+          <th>
+            <button class="table-sort{% if filters.sort == 'priority' %} active{% endif %}" hx-get="/partials/main?view=list&sort=priority{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">优先级</button>
+          </th>
+          <th>
+            <button class="table-sort{% if filters.sort == 'due_date' %} active{% endif %}" hx-get="/partials/main?view=list&sort=due_date{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">截止日期</button>
+          </th>
+          <th>
+            <button class="table-sort{% if filters.sort == 'percent_complete' %} active{% endif %}" hx-get="/partials/main?view=list&sort=percent_complete{% if filters.query_no_sort %}&{{ filters.query_no_sort }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">进度</button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for task in model.tasks %}
+          <tr class="task-row {{ task.status }}"
+            hx-get="/tasks/{{ task.id }}/panel?view={{ filters.view }}{% if filters.query %}&{{ filters.query }}{% endif %}"
+            hx-target="#task-panel" hx-swap="innerHTML">
+            <td>{{ task.title }}</td>
+            <td>{% if task.project %}<span class="project" style="background: {{ project_colors.get(task.project, '#2e6fd8') }}22; color: {{ project_colors.get(task.project, '#2e6fd8') }}">{{ task.project }}</span>{% endif %}</td>
+            <td><span class="status-pill {{ task.status }}">{{ ZH_STATUS.get(task.status, task.status) }}</span></td>
+            <td><span class="priority-tag {{ task.priority }}">{{ ZH_PRIORITY.get(task.priority, task.priority) }}</span></td>
+            <td>{{ task.due_date or '—' }}</td>
+            <td>
+              <div class="mini-progress" title="{{ task.percent_complete }}% 完成">
+                <div style="width: {{ task.percent_complete }}%"></div>
+              </div>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">没有符合当前筛选条件的任务。</p>
+  {% endif %}
+</section>

@@ -1,0 +1,41 @@
+<section class="panel">
+  <div class="panel-heading">
+    <h2>项目</h2>
+    <span>{{ projects|length }} 个项目</span>
+  </div>
+
+  {% if projects %}
+    <div class="project-cards">
+      {% for p in projects %}
+        <div class="project-card" style="border-left-color: {{ p.color }}">
+          <div class="project-card-head">
+            <span class="swatch" style="background: {{ p.color }}"></span>
+            <strong>{{ p.name }}</strong>
+          </div>
+          {% if p.description %}<p>{{ p.description }}</p>{% else %}<p class="muted">暂无描述</p>{% endif %}
+          <details class="project-edit">
+            <summary>编辑</summary>
+            <form hx-post="/projects" hx-target="#app-main" hx-swap="outerHTML" class="project-form">
+              <input type="hidden" name="name" value="{{ p.name }}">
+              <label>描述<input name="description" value="{{ p.description }}"></label>
+              <label>颜色<input type="color" name="color" value="{{ p.color }}"></label>
+              <button type="submit">保存</button>
+            </form>
+          </details>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">还没有项目，可在下方添加。</p>
+  {% endif %}
+
+  <form hx-post="/projects" hx-target="#app-main" hx-swap="outerHTML" class="project-form new-project">
+    <h3>添加项目</h3>
+    <div class="project-form-row">
+      <label>名称<input name="name" placeholder="例如：Apollo" required></label>
+      <label>颜色<input type="color" name="color" value="#2e6fd8"></label>
+    </div>
+    <label>描述<input name="description" placeholder="可选描述"></label>
+    <button type="submit">添加项目</button>
+  </form>
+</section>

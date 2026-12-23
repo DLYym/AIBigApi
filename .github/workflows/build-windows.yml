@@ -24,6 +24,7 @@ jobs:
       - name: Build EXE with PyInstaller
         run: >
           pyinstaller --name Taskwright --windowed --onedir
+          --add-data "taskwright_zh;taskwright_zh"
           --collect-all taskwright --collect-all webview
           --collect-all uvicorn --collect-all fastapi --collect-all pydantic
           desktop_app.py

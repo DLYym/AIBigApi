@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ app_name }} · {{ workspace_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">{{ app_name[:1]|upper }}</span>
+      <div>
+        <h1>{{ app_name }}</h1>
+        <p>{{ workspace_name }}</p>
+      </div>
+    </div>
+  </header>
+  {% block body %}{% endblock %}
+  <script>
+    (function () {
+      function setProject(picker, value, color) {
+        var hidden = picker.querySelector('input[name="project"]');
+        var current = picker.querySelector('.project-dd-current');
+        if (hidden) hidden.value = value;
+        if (current) {
+          if (color) {
+            current.innerHTML = '<span class="swatch" style="background:' + color + '"></span>';
+            current.appendChild(document.createTextNode(value));
+          } else {
+            current.textContent = value;
+          }
+        }
+        picker.querySelectorAll('.project-dd-item').forEach(function (b) {
+          b.classList.toggle('selected', b.dataset.value === value);
+        });
+        var dd = picker.querySelector('details');
+        if (dd) dd.open = false;
+      }
+      document.addEventListener('click', function (e) {
+        var item = e.target.closest('.project-dd-item');
+        if (item) {
+          var picker = item.closest('[data-project-picker]');
+          if (picker) setProject(picker, item.dataset.value, item.dataset.color);
+          return;
+        }
+        document.querySelectorAll('.project-dd[open]').forEach(function (dd) {
+          if (!dd.contains(e.target)) dd.open = false;
+        });
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.target.classList && e.target.classList.contains('project-dd-input') && e.key === 'Enter') {
+          e.preventDefault();
+          var val = e.target.value.trim();
+          if (!val) return;
+          var picker = e.target.closest('[data-project-picker]');
+          if (picker) setProject(picker, val, '');
+        }
+      });
+
+      function depRefresh(picker) {
+        var hidden = picker.querySelector('input[name="depends_on"]');
+        var ids = Array.prototype.map.call(picker.querySelectorAll('.dep-chip'), function (c) { return c.dataset.id; });
+        if (hidden) hidden.value = ids.join(', ');
+      }
+      function depFilter(picker) {
+        var input = picker.querySelector('.dep-search-input');
+        var menu = picker.querySelector('.dep-menu');
+        var empty = picker.querySelector('.dep-empty');
+        var q = (input.value || '').trim().toLowerCase();
+        if (q === '') { menu.hidden = true; if (empty) empty.hidden = true; return; }
+        var shown = 0;
+        picker.querySelectorAll('.dep-option').forEach(function (o) {
+          var already = !!picker.querySelector('.dep-chip[data-id="' + o.dataset.id + '"]');
+          var match = o.dataset.search.indexOf(q) !== -1;
+          var show = match && !already;
+          o.hidden = !show;
+          if (show) shown++;
+        });
+        if (empty) empty.hidden = shown !== 0;
+        menu.hidden = false;
+      }
+      function depAdd(picker, id, title) {
+        if (picker.querySelector('.dep-chip[data-id="' + id + '"]')) return;
+        var chips = picker.querySelector('.dep-chips');
+        var chip = document.createElement('span');
+        chip.className = 'dep-chip';
+        chip.dataset.id = id;
+        chip.appendChild(document.createTextNode(title));
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'dep-chip-x';
+        x.setAttribute('data-dep-remove', '');
+        x.setAttribute('aria-label', '移除依赖');
+        x.textContent = '×';
+        chip.appendChild(x);
+        chips.appendChild(chip);
+        depRefresh(picker);
+        var input = picker.querySelector('.dep-search-input');
+        if (input) input.value = '';
+        var menu = picker.querySelector('.dep-menu');
+        if (menu) menu.hidden = true;
+      }
+      document.addEventListener('input', function (e) {
+        if (e.target.classList && e.target.classList.contains('dep-search-input')) {
+          var picker = e.target.closest('[data-dep-picker]');
+          if (picker) depFilter(picker);
+        }
+      });
+      document.addEventListener('focusin', function (e) {
+        if (e.target.classList && e.target.classList.contains('dep-search-input')) {
+          var picker = e.target.closest('[data-dep-picker]');
+          if (picker) depFilter(picker);
+        }
+      });
+      document.addEventListener('click', function (e) {
+        var opt = e.target.closest('.dep-option');
+        if (opt) {
+          var picker = opt.closest('[data-dep-picker]');
+          var titleEl = opt.querySelector('.dep-option-title');
+          if (picker) depAdd(picker, opt.dataset.id, titleEl ? titleEl.textContent : opt.dataset.id);
+          return;
+        }
+        var rm = e.target.closest('[data-dep-remove]');
+        if (rm) {
+          var picker2 = rm.closest('[data-dep-picker]');
+          var chip = rm.closest('.dep-chip');
+          if (chip) chip.remove();
+          if (picker2) depRefresh(picker2);
+          return;
+        }
+        document.querySelectorAll('[data-dep-picker]').forEach(function (p) {
+          if (!p.contains(e.target)) {
+            var m = p.querySelector('.dep-menu');
+            if (m) m.hidden = true;
+          }
+        });
+      });
+
+      function msAddFilter(box) {
+        var input = box.querySelector('.ms-add-input');
+        var menu = box.querySelector('.ms-add-menu');
+        var empty = box.querySelector('.dep-empty');
+        var q = (input.value || '').trim().toLowerCase();
+        var shown = 0;
+        box.querySelectorAll('.ms-add-option').forEach(function (o) {
+          var match = q === '' ? true : o.dataset.search.indexOf(q) !== -1;
+          o.hidden = !match;
+          if (match) shown++;
+        });
+        if (empty) empty.hidden = shown !== 0;
+        if (menu) menu.hidden = false;
+      }
+      document.addEventListener('input', function (e) {
+        if (e.target.classList && e.target.classList.contains('ms-add-input')) {
+          var box = e.target.closest('[data-ms-add]');
+          if (box) msAddFilter(box);
+        }
+      });
+      document.addEventListener('focusin', function (e) {
+        if (e.target.classList && e.target.classList.contains('ms-add-input')) {
+          var box = e.target.closest('[data-ms-add]');
+          if (box) msAddFilter(box);
+        }
+      });
+      document.addEventListener('click', function (e) {
+        if (e.target.closest('.ms-add-option')) return;
+        document.querySelectorAll('[data-ms-add]').forEach(function (box) {
+          if (!box.contains(e.target)) {
+            var m = box.querySelector('.ms-add-menu');
+            if (m) m.hidden = true;
+          }
+        });
+      });
+
+      // Milestone project chips: add via select, remove via x
+      document.addEventListener('change', function (e) {
+        if (!(e.target.classList && e.target.classList.contains('ms-proj-select'))) return;
+        var sel = e.target;
+        var name = sel.value;
+        if (!name) return;
+        var box = sel.closest('[data-ms-projects]');
+        if (!box) return;
+        var chips = box.querySelector('.ms-proj-chips');
+        if (chips.querySelector('.ms-proj-chip[data-name="' + name + '"]')) { sel.value = ''; return; }
+        var color = sel.options[sel.selectedIndex].dataset.color || '#2e6fd8';
+        var chip = document.createElement('span');
+        chip.className = 'ms-proj-chip';
+        chip.dataset.name = name;
+        var sw = document.createElement('span');
+        sw.className = 'swatch';
+        sw.style.background = color;
+        chip.appendChild(sw);
+        chip.appendChild(document.createTextNode(name));
+        var hid = document.createElement('input');
+        hid.type = 'hidden';
+        hid.name = 'projects';
+        hid.value = name;
+        chip.appendChild(hid);
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'ms-proj-x';
+        x.setAttribute('data-ms-proj-remove', '');
+        x.setAttribute('aria-label', '移除项目');
+        x.textContent = '×';
+        chip.appendChild(x);
+        chips.appendChild(chip);
+        sel.remove(sel.selectedIndex);
+        sel.value = '';
+      });
+      document.addEventListener('click', function (e) {
+        var pr = e.target.closest('[data-ms-proj-remove]');
+        if (!pr) return;
+        var chip = pr.closest('.ms-proj-chip');
+        var box = pr.closest('[data-ms-projects]');
+        if (!chip || !box) return;
+        var name = chip.dataset.name;
+        var sel = box.querySelector('.ms-proj-select');
+        chip.remove();
+        if (sel && !Array.prototype.some.call(sel.options, function (o) { return o.value === name; })) {
+          var o = document.createElement('option');
+          o.value = name;
+          o.textContent = name;
+          sel.appendChild(o);
+        }
+      });
+
+      document.addEventListener('change', function (e) {
+        if (!(e.target.classList && e.target.classList.contains('hide-old-toggle'))) return;
+        var form = e.target.closest('form');
+        if (!form) return;
+        var hidden = form.querySelector('[data-show-closed-hidden]');
+        if (hidden) hidden.value = e.target.checked ? '1' : '0';
+      });
+
+      var PANE_KEY = 'taskwright.sidePaneWidth';
+      function paneBounds() {
+        var max = Math.min(Math.floor(window.innerWidth * 0.62), 820);
+        var min = 300;
+        if (max < min) max = min;
+        return { min: min, max: max };
+      }
+      function setPaneWidth(layout, px) {
+        if (!layout) return;
+        var b = paneBounds();
+        var clamped = Math.max(b.min, Math.min(b.max, Math.round(px)));
+        layout.style.setProperty('--side-pane-width', clamped + 'px');
+      }
+      function initPaneResizer(root) {
+        var layout = (root || document).querySelector('[data-resizable-layout]');
+        var resizer = (root || document).querySelector('[data-pane-resizer]');
+        if (!layout || !resizer) return;
+        var saved = parseInt(localStorage.getItem(PANE_KEY) || '', 10);
+        if (!Number.isNaN(saved)) setPaneWidth(layout, saved);
+        var dragging = false;
+        function widthFromPointer(clientX) {
+          var rect = layout.getBoundingClientRect();
+          return rect.right - clientX;
+        }
+        function commit(px) {
+          setPaneWidth(layout, px);
+          var current = parseInt(getComputedStyle(layout).getPropertyValue('--side-pane-width'), 10);
+          if (!Number.isNaN(current)) localStorage.setItem(PANE_KEY, String(current));
+        }
+        resizer.addEventListener('mousedown', function (e) {
+          dragging = true;
+          layout.classList.add('resizing');
+          e.preventDefault();
+        });
+        document.addEventListener('mousemove', function (e) {
+          if (!dragging) return;
+          commit(widthFromPointer(e.clientX));
+        });
+        document.addEventListener('mouseup', function () {
+          if (!dragging) return;
+          dragging = false;
+          layout.classList.remove('resizing');
+        });
+        resizer.addEventListener('dblclick', function () {
+          localStorage.removeItem(PANE_KEY);
+          layout.style.removeProperty('--side-pane-width');
+        });
+        resizer.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          var step = e.shiftKey ? 40 : 16;
+          var current = parseInt(getComputedStyle(layout).getPropertyValue('--side-pane-width'), 10);
+          if (Number.isNaN(current)) current = 430;
+          if (e.key === 'ArrowLeft') current += step;
+          if (e.key === 'ArrowRight') current -= step;
+          commit(current);
+          e.preventDefault();
+        });
+        window.addEventListener('resize', function () {
+          var current = parseInt(getComputedStyle(layout).getPropertyValue('--side-pane-width'), 10);
+          if (!Number.isNaN(current)) setPaneWidth(layout, current);
+        });
+      }
+      initPaneResizer(document);
+      document.body.addEventListener('htmx:afterSwap', function () {
+        initPaneResizer(document);
+      });
+    })();
+  </script>
+</body>
+</html>

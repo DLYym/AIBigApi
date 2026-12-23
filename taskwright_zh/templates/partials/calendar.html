@@ -1,0 +1,29 @@
+{% set ZH_WD = {'Mon': '一', 'Tue': '二', 'Wed': '三', 'Thu': '四', 'Fri': '五', 'Sat': '六', 'Sun': '日'} %}
+{% set MONTH_ZH = {'January': '1月', 'February': '2月', 'March': '3月', 'April': '4月', 'May': '5月', 'June': '6月', 'July': '7月', 'August': '8月', 'September': '9月', 'October': '10月', 'November': '11月', 'December': '12月'} %}
+{% set mns = namespace(label=calendar.current_month_label) %}
+{% for en, zh in MONTH_ZH.items() %}{% if en in mns.label %}{% set mns.label = mns.label.replace(en, zh) %}{% endif %}{% endfor %}
+<div class="schedule-body">
+  <div class="calendar-headline">
+    <p class="schedule-range">{{ mns.label }}</p>
+    <p class="calendar-subtle">使用箭头或跳转控件切换月份。</p>
+  </div>
+  <div class="calendar-carousel">
+    <div class="cal-head">
+      {% for label in calendar.weekdays %}<div>{{ ZH_WD.get(label, label) }}</div>{% endfor %}
+    </div>
+    {% for week in calendar.weeks %}
+      <div class="cal-week">
+        {% for day in week %}
+          <div class="cal-day{% if not day.in_month %} out{% endif %}{% if not day.in_range %} muted-day{% endif %}{% if day.today %} today{% endif %}">
+            <span class="cal-date">{{ day.date.day }}</span>
+            {% for task in day.tasks %}
+              <button class="cal-task {{ task.status }}"
+                hx-get="/tasks/{{ task.id }}/panel?view={{ filters.view }}{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#task-panel" hx-swap="innerHTML"
+                title="{{ task.title }}{% if task.project %} · {{ task.project }}{% endif %}">{{ task.title }}</button>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</div>

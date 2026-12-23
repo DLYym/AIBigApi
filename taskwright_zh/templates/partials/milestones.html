@@ -1,0 +1,57 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_MS = {'planned': '已计划', 'active': '进行中', 'done': '已完成'} %}
+<section class="panel">
+  <div class="panel-heading">
+    <h2>里程碑</h2>
+    <span>{{ milestones|length }} 个里程碑</span>
+  </div>
+
+  {% if milestones %}
+    <div class="milestone-cards">
+      {% for m in milestones %}
+        {% set r = milestone_rollups.get(m.id) %}
+        <div class="milestone-card {{ m.status }}" style="--ms-color: {{ m.color or '#3567e0' }}">
+          <button class="milestone-open" hx-get="/partials/main?milestone={{ m.id }}&view=board{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#app-main" hx-swap="outerHTML" title="筛选该里程碑下的任务">
+            <div class="mc-head">
+              <span class="mc-flag" aria-hidden="true">◆</span>
+              <strong>{{ m.title }}</strong>
+              <span class="ms-status {{ m.status }}">{{ ZH_MS.get(m.status, m.status) }}</span>
+            </div>
+            {% if m.summary %}<p class="mc-summary">{{ m.summary }}</p>{% endif %}
+            <div class="mc-projects">
+              {% for proj in m.projects %}
+                <span class="project" style="background: {{ project_colors.get(proj, '#2e6fd8') }}22; color: {{ project_colors.get(proj, '#2e6fd8') }}">{{ proj }}</span>
+              {% else %}
+                <span class="muted">未分配项目</span>
+              {% endfor %}
+            </div>
+            <div class="mc-progress" title="{{ r.progress }}% 完成">
+              <div style="width: {{ r.progress }}%; background: {{ m.color or '#3567e0' }}"></div>
+            </div>
+            <div class="mc-stats">
+              <span>{{ r.total }} 个任务</span>
+              <span>已完成 {{ r.done }}</span>
+              <span>{{ r.progress }}%</span>
+              {% if m.target_date %}<span class="mc-target">🎯 {{ m.target_date }}</span>{% endif %}
+            </div>
+          </button>
+          <div class="mc-foot">
+            <button class="btn-link" hx-get="/milestones/{{ m.id }}/panel?view=milestones{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#task-panel" hx-swap="innerHTML">详情</button>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">还没有里程碑，可在下方创建以跨项目组织任务。</p>
+  {% endif %}
+
+  <form hx-post="/milestones/create" hx-target="#app-main" hx-swap="outerHTML" class="new-milestone-form">
+    <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+    <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+    <h3>新建里程碑</h3>
+    <div class="add-row">
+      <input name="title" placeholder="例如：Beta 发布" required>
+      <button type="submit">创建里程碑</button>
+    </div>
+  </form>
+</section>

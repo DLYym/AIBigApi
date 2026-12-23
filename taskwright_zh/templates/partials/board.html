@@ -1,0 +1,26 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_PRIORITY = {'low': '低', 'normal': '普通', 'high': '高', 'critical': '紧急'} %}
+<section class="panel">
+  <div class="panel-heading"><h2>看板</h2></div>
+  <div class="board">
+    {% for status in statuses %}
+      <div class="column">
+        <h3>{{ ZH_STATUS.get(status, status) }} <span>{{ model.by_status.get(status, [])|length }}</span></h3>
+        {% for task in model.by_status.get(status, []) %}
+          <button class="task-card {{ task.status }}"{% if task.project %} style="border-left-color: {{ project_colors.get(task.project, '#3567e0') }}"{% endif %} hx-get="/tasks/{{ task.id }}/panel?view={{ filters.view }}{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#task-panel" hx-swap="innerHTML">
+            <strong>{{ task.title }}</strong>
+            {% if task.due_date %}<small>截止 {{ task.due_date }}</small>{% endif %}
+            {% if task.summary %}<p>{{ task.summary }}</p>{% endif %}
+            <div class="meta">
+              <span class="priority-tag {{ task.priority }}">{{ ZH_PRIORITY.get(task.priority, task.priority) }}</span>
+              {% if task.project %}<span class="project" style="background: {{ project_colors.get(task.project, '#2e6fd8') }}22; color: {{ project_colors.get(task.project, '#2e6fd8') }}">{{ task.project }}</span>{% endif %}
+            </div>
+            <div class="mini-progress" title="{{ task.percent_complete }}% 完成">
+              <div style="width: {{ task.percent_complete }}%"></div>
+            </div>
+          </button>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</section>

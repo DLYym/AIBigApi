@@ -7,6 +7,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -14,7 +15,47 @@ from pathlib import Path
 import uvicorn
 import webview
 
-from taskwright.app import create_app
+import taskwright.app as tw_app
+
+
+def patch_windows_no_console() -> None:
+    """打包为 --windowed GUI 后，subprocess 调用 git 等控制台程序会闪黑窗。
+
+    给所有子进程注入 CREATE_NO_WINDOW 标志（仅 Windows）。
+    """
+    if sys.platform != "win32":
+        return
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    orig_init = subprocess.Popen.__init__
+
+    def patched_init(self, *args, creationflags=0, **kwargs):
+        orig_init(self, *args, creationflags=creationflags | no_window, **kwargs)
+
+    subprocess.Popen.__init__ = patched_init
+
+
+def prepare_localized_ui() -> Path | None:
+    """使用仓库内置的中文模板 taskwright_zh/templates。
+
+    static 目录从已安装的 taskwright 包复制，保证 htmx/样式与当前版本一致；
+    然后让 taskwright.app.create_app 使用本地目录。
+    """
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    else:
+        base = Path(__file__).resolve().parent
+
+    local_pkg = base / "taskwright_zh"
+    if not (local_pkg / "templates" / "base.html").exists():
+        return None
+
+    src_static = Path(tw_app.__file__).resolve().parent / "static"
+    dst_static = local_pkg / "static"
+    if src_static.exists() and not dst_static.exists():
+        shutil.copytree(src_static, dst_static)
+
+    tw_app.PACKAGE_DIR = local_pkg
+    return local_pkg
 
 
 def get_default_workspace() -> Path:
@@ -58,6 +99,9 @@ def check_git() -> str | None:
 
 
 def main():
+    patch_windows_no_console()
+    prepare_localized_ui()
+
     workspace = get_default_workspace()
     workspace.mkdir(parents=True, exist_ok=True)
 
@@ -68,7 +112,7 @@ def main():
 
     # create_app 直接返回 FastAPI 实例；传对象而非模块字符串，
     # 避免 PyInstaller 打包后字符串导入失败。
-    app = create_app(workspace)
+    app = tw_app.create_app(workspace)
 
     server_thread = threading.Thread(
         target=uvicorn.run,

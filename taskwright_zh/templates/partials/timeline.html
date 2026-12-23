@@ -1,0 +1,24 @@
+<div class="schedule-body">
+  {% if model.timeline.start %}<p class="schedule-range">{{ model.timeline.start }} → {{ model.timeline.end }}</p>{% endif %}
+  {% if model.timeline.rows %}
+    <div class="timeline">
+      {% for item in model.timeline.rows %}
+        <button class="timeline-row" hx-get="/tasks/{{ item.task.id }}/panel?view={{ filters.view }}{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#task-panel" hx-swap="innerHTML">
+          <span class="timeline-title">
+            {{ item.task.title }}
+            {% if item.task.project %}<small class="project" style="background: {{ project_colors.get(item.task.project, '#2e6fd8') }}22; color: {{ project_colors.get(item.task.project, '#2e6fd8') }}">{{ item.task.project }}</small>{% endif %}
+            {% if item.task.depends_on %}<small class="timeline-deps">↳ 前置：{% for d in item.task.depends_on %}{{ task_titles.get(d, d) }}{% if not loop.last %}、{% endif %}{% endfor %}</small>{% endif %}
+          </span>
+          <span class="timeline-track">
+            <span class="timeline-bar {{ item.task.status }}"{% if item.task.project %} style="left: {{ item.left }}%; width: {{ item.width }}%; background: {{ project_colors.get(item.task.project, '#2e6fd8') }}"{% else %} style="left: {{ item.left }}%; width: {{ item.width }}%"{% endif %}></span>
+            {% for mark in item.dep_marks %}
+              <span class="timeline-dep-mark" style="left: {{ mark.pos }}%" title="依赖 {{ task_titles.get(mark.id, mark.id) }}（在此结束）"></span>
+            {% endfor %}
+          </span>
+        </button>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">为任务设置开始或截止日期后，时间线将在此显示。</p>
+  {% endif %}
+</div>

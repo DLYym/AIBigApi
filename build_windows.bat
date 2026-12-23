@@ -5,9 +5,19 @@ rem 前置条件：已安装 Python 3.11 或 3.12（打包机需要，用户机�
 setlocal
 cd /d "%~dp0"
 
+rem 优先用 py 启动器（Windows 官方安装包默认注册），其次 python
+set "PY=python"
+where python >nul 2>nul || set "PY=py -3"
+where py >nul 2>nul || (
+  if "%PY%"=="py -3" (
+    echo 未找到 Python。请安装 Python 3.11 或 3.12 并勾选 "Add python.exe to PATH"。
+    exit /b 1
+  )
+)
+
 if not exist .venv (
   echo [1/3] 创建虚拟环境...
-  python -m venv .venv || goto :error
+  %PY% -m venv .venv || goto :error
 )
 
 call .venv\Scripts\activate.bat
@@ -21,6 +31,7 @@ pyinstaller ^
   --name Taskwright ^
   --windowed ^
   --onedir ^
+  --add-data "taskwright_zh;taskwright_zh" ^
   --collect-all taskwright ^
   --collect-all webview ^
   --collect-all uvicorn ^

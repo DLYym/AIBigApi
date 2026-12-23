@@ -1,0 +1,245 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_PRIORITY = {'low': '低', 'normal': '普通', 'high': '高', 'critical': '紧急'} %}
+<div class="panel-scroll">
+  <div class="panel-heading sticky">
+    <div>
+      <h2>{{ selected_task.title }}</h2>
+    </div>
+    <form hx-post="/tasks/{{ selected_task.id }}/complete" hx-target="#app-main" hx-swap="outerHTML">
+      {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+      <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+      <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+      <input type="hidden" name="f_q" value="{{ filters.q }}">
+      <input type="hidden" name="f_view" value="{{ filters.view }}">
+      <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+      {% if selected_task.status == 'done' %}
+        <button type="submit" class="reopen-btn">重新打开任务</button>
+      {% else %}
+        <button type="submit" class="complete-btn">✓ 完成任务</button>
+      {% endif %}
+    </form>
+  </div>
+
+  <form hx-post="/tasks/{{ selected_task.id }}/save" hx-target="#app-main" hx-swap="outerHTML" class="task-form">
+    {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+    <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+    <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+    <input type="hidden" name="f_q" value="{{ filters.q }}">
+    <input type="hidden" name="f_view" value="{{ filters.view }}">
+    <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+    <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+    <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+    <label>标题<input name="title" value="{{ selected_task.title }}" required></label>
+    <div class="form-grid">
+      <label>状态
+        <select name="status">
+          {% for status in statuses %}<option value="{{ status }}" {% if selected_task.status == status %}selected{% endif %}>{{ ZH_STATUS.get(status, status) }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>优先级
+        <select name="priority">
+          {% for priority in ['low', 'normal', 'high', 'critical'] %}<option value="{{ priority }}" {% if selected_task.priority == priority %}selected{% endif %}>{{ ZH_PRIORITY.get(priority, priority) }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="field-label">项目</label>
+    <div class="project-picker" data-project-picker>
+      <input type="hidden" name="project" value="{{ selected_task.project }}">
+      <details class="project-dd">
+        <summary>
+          <span class="project-dd-current">
+            {% if selected_task.project %}
+              <span class="swatch" style="background: {{ project_colors.get(selected_task.project, '#3567e0') }}"></span>{{ selected_task.project }}
+            {% else %}
+              <span class="muted">选择项目…</span>
+            {% endif %}
+          </span>
+          <span class="chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="project-dd-menu">
+          {% for p in projects %}
+            <button type="button" class="project-dd-item {% if p.name == selected_task.project %}selected{% endif %}" data-value="{{ p.name }}" data-color="{{ p.color }}">
+              <span class="swatch" style="background: {{ p.color }}"></span>{{ p.name }}
+            </button>
+          {% endfor %}
+          <div class="project-dd-new">
+            <input type="text" class="project-dd-input" placeholder="输入新项目名，按回车确认…">
+          </div>
+        </div>
+      </details>
+    </div>
+    <label>摘要<textarea name="summary" rows="2">{{ selected_task.summary }}</textarea></label>
+    <label>描述<textarea name="description" rows="5">{{ selected_task.description }}</textarea></label>
+    <div class="form-grid">
+      <label>开始日期<input type="date" name="start_date" value="{{ selected_task.start_date or '' }}"></label>
+      <label>截止日期<input type="date" name="due_date" value="{{ selected_task.due_date or '' }}"></label>
+      <label>完成日期<input type="date" name="completed_date" value="{{ selected_task.completed_date or '' }}"></label>
+      <label>完成度<input type="number" min="0" max="100" name="percent_complete" value="{{ selected_task.percent_complete }}"></label>
+    </div>
+    <label>标签（逗号分隔）<input name="tags" value="{{ selected_task.tags|join(', ') }}"></label>
+    <div class="dep-picker" data-dep-picker>
+      <label class="field-label">前置依赖</label>
+      <input type="hidden" name="depends_on" value="{{ selected_task.depends_on|join(', ') }}">
+      <div class="dep-chips">
+        {% for dep in selected_task.depends_on %}
+          <span class="dep-chip" data-id="{{ dep }}">{{ task_titles.get(dep, dep) }}<button type="button" class="dep-chip-x" data-dep-remove aria-label="移除依赖">×</button></span>
+        {% endfor %}
+      </div>
+      <div class="dep-search">
+        <input type="text" class="dep-search-input" placeholder="按名称搜索任务…" autocomplete="off">
+        <div class="dep-menu" hidden>
+          {% for t in task_index %}
+            {% if t.id != selected_task.id %}
+              <button type="button" class="dep-option" data-id="{{ t.id }}" data-search="{{ (t.title ~ ' ' ~ t.id ~ ' ' ~ t.project)|lower }}"{% if t.id in selected_task.depends_on %} hidden{% endif %}>
+                <span class="dep-option-title">{{ t.title }}</span>
+                <span class="dep-option-meta">
+                  <span class="dep-status {{ t.status }}">{{ ZH_STATUS.get(t.status, t.status) }}</span>
+                  {% if t.project %}<span class="dep-proj">{{ t.project }}</span>{% endif %}
+                  {% if t.due_date %}<span class="dep-due">截止 {{ t.due_date }}</span>{% endif %}
+                  <span class="dep-id">{{ t.id }}</span>
+                </span>
+              </button>
+            {% endif %}
+          {% endfor %}
+          <p class="dep-empty muted" hidden>没有匹配的任务。</p>
+        </div>
+      </div>
+    </div>
+    <button type="submit">保存任务</button>
+  </form>
+
+  <section class="subsection checklist-section">
+    <div class="checklist-head">
+      <h3>清单</h3>
+      <span class="muted">点击标记完成</span>
+    </div>
+    <ul class="checklist-items">
+      {% for item in selected_task.checklist %}
+        <li class="checklist-item {% if item.done %}done{% endif %}">
+          <form hx-post="/tasks/{{ selected_task.id }}/checklist/{{ loop.index0 }}/toggle" hx-target="#app-main" hx-swap="outerHTML" class="checklist-toggle-form">
+            {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+            <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+            <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+            <input type="hidden" name="f_q" value="{{ filters.q }}">
+            <input type="hidden" name="f_view" value="{{ filters.view }}">
+            <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+            <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+            <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+            <button type="submit" class="check-toggle" aria-label="切换清单项状态">
+              <span class="check-mark">{% if item.done %}✓{% endif %}</span>
+              <span class="check-text">{{ item.text }}</span>
+            </button>
+          </form>
+          <form hx-post="/tasks/{{ selected_task.id }}/checklist/{{ loop.index0 }}/delete" hx-target="#app-main" hx-swap="outerHTML" class="checklist-delete-form">
+            {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+            <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+            <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+            <input type="hidden" name="f_q" value="{{ filters.q }}">
+            <input type="hidden" name="f_view" value="{{ filters.view }}">
+            <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+            <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+            <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+            <button type="submit" class="check-delete" aria-label="移除清单项">×</button>
+          </form>
+        </li>
+      {% else %}
+        <li class="muted">暂无清单项。</li>
+      {% endfor %}
+    </ul>
+    <form hx-post="/tasks/{{ selected_task.id }}/checklist/add" hx-target="#app-main" hx-swap="outerHTML" class="checklist-add-form">
+      {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+      <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+      <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+      <input type="hidden" name="f_q" value="{{ filters.q }}">
+      <input type="hidden" name="f_view" value="{{ filters.view }}">
+      <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+      <input name="item_text" placeholder="添加清单项" required>
+      <button type="submit">添加</button>
+    </form>
+  </section>
+
+  <section class="subsection notes-section">
+    <div class="notes-head">
+      <h3>备注 {% if selected_task.notes %}<span class="notes-count-badge">{{ selected_task.notes|length }}</span>{% endif %}</h3>
+    </div>
+    <div class="notes-list">
+      {% for note in selected_task.notes|reverse %}
+        <article class="note">
+          <small>{{ note.created_at }}</small>
+          <div class="markdown">{{ note.body|markdown|safe }}</div>
+        </article>
+      {% else %}
+        <p class="muted">暂无备注，在下方添加第一条。</p>
+      {% endfor %}
+    </div>
+    <form hx-post="/tasks/{{ selected_task.id }}/note" hx-target="#task-panel" hx-swap="innerHTML" class="inline-form note-add">
+      <label class="field-label">添加备注</label>
+      <textarea name="body" rows="3" placeholder="使用 Markdown 书写备注…"></textarea>
+      <button type="submit">添加备注</button>
+    </form>
+  </section>
+
+  <section class="subsection">
+    <h3>附件</h3>
+    <ul class="attachment-list">
+      {% for att in selected_task.attachments %}
+        <li class="attachment-item">
+          {% if att.kind == 'image' %}
+            <a href="/{{ att.path }}" target="_blank" class="attachment-thumb"><img src="/{{ att.path }}" alt="{{ att.filename }}"></a>
+          {% else %}
+            <span class="attachment-icon" aria-hidden="true">📄</span>
+          {% endif %}
+          <div class="attachment-info">
+            <a href="/{{ att.path }}" target="_blank" class="attachment-name">{{ att.filename }}</a>
+            {% if att.description %}<p class="attachment-desc">{{ att.description }}</p>{% endif %}
+            <div class="attachment-meta">
+              {% if att.uploaded_at %}<span title="上传于">{{ att.uploaded_at[:10] }}{% if att.uploaded_at[11:16] %} {{ att.uploaded_at[11:16] }}{% endif %}</span>{% endif %}
+              <a href="/{{ att.path }}" download class="attachment-dl">下载</a>
+            </div>
+          </div>
+        </li>
+      {% else %}
+        <li class="muted">暂无附件。</li>
+      {% endfor %}
+    </ul>
+    <form hx-post="/tasks/{{ selected_task.id }}/attachment" hx-target="#task-panel" hx-swap="innerHTML" enctype="multipart/form-data" class="attachment-form">
+      <input type="file" name="attachment" required>
+      <input type="text" name="description" placeholder="描述（可选）">
+      <button type="submit">上传</button>
+    </form>
+  </section>
+
+  <details class="subsection">
+    <summary>原始 JSON 编辑器</summary>
+    <form class="raw-json-form" hx-post="/tasks/{{ selected_task.id }}/raw" hx-target="#app-main" hx-swap="outerHTML">
+      {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+      <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+      <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+      <input type="hidden" name="f_q" value="{{ filters.q }}">
+      <input type="hidden" name="f_view" value="{{ filters.view }}">
+      <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+      <textarea name="raw_json" rows="18" class="code">{{ selected_task.model_dump_json(indent=2) }}</textarea>
+      <button type="submit">保存原始 JSON</button>
+    </form>
+  </details>
+
+  <form action="/tasks/{{ selected_task.id }}/delete" method="post" onsubmit="return confirm('确定删除 {{ selected_task.id }}？')" class="danger-zone">
+    {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+    <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+    <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+    <input type="hidden" name="f_q" value="{{ filters.q }}">
+    <input type="hidden" name="f_view" value="{{ filters.view }}">
+    <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+    <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+    <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+    <button type="submit">删除任务</button>
+  </form>
+
+  <p class="task-id-footer">任务 ID：<span class="mono">{{ selected_task.id }}</span></p>
+</div>

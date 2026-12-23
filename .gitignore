@@ -6,5 +6,8 @@ __pycache__/
 *.pyc
 *.spec
 
+# 运行时从 taskwright 包复制的静态资源，不入库
+taskwright_zh/static/
+
 # 本地环境与敏感文件
 .env

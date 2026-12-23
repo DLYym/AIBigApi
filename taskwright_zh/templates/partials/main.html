@@ -1,0 +1,280 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_PRIORITY = {'low': '低', 'normal': '普通', 'high': '高', 'critical': '紧急'} %}
+{% set GITMSG = {
+  'This workspace is not inside a git repository.': '该工作区不在 Git 仓库内。',
+  'Git integration only works when the workspace folder is the repository root.': '仅当工作区文件夹为仓库根目录时，Git 集成才可用。',
+  'Committed locally. No upstream is configured, so nothing was pushed.': '已在本地提交。未配置上游，因此未推送。',
+} %}
+{% set MONTH_ZH = {'January': '1月', 'February': '2月', 'March': '3月', 'April': '4月', 'May': '5月', 'June': '6月', 'July': '7月', 'August': '8月', 'September': '9月', 'October': '10月', 'November': '11月', 'December': '12月'} %}
+<main id="app-main" class="layout" data-resizable-layout>
+  <section class="content">
+    <section class="summary-grid">
+      <div class="summary-card">
+        <span class="label">总任务数</span>
+        <strong>{{ model.total }}</strong>
+      </div>
+      <div class="summary-card">
+        <span class="label">已完成</span>
+        <strong>{{ model.counts.get('done', 0) }}</strong>
+      </div>
+      <div class="summary-card">
+        <span class="label">进行中</span>
+        <strong>{{ model.counts.get('working', 0) }}</strong>
+      </div>
+      <div class="summary-card">
+        <span class="label">受阻</span>
+        <strong>{{ model.counts.get('blocked', 0) }}</strong>
+      </div>
+    </section>
+
+    <div class="filter-bar">
+      <details class="filter-menu">
+        <summary>
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          筛选
+        </summary>
+        <div class="filter-pop">
+          <form class="add-filter" hx-get="/partials/main" hx-target="#app-main" hx-swap="outerHTML">
+            {% for p in filters.projects %}<input type="hidden" name="project" value="{{ p }}">{% endfor %}
+            {% if filters.date_from %}<input type="hidden" name="date_from" value="{{ filters.date_from }}">{% endif %}
+            {% if filters.date_to %}<input type="hidden" name="date_to" value="{{ filters.date_to }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ filters.sort }}">
+            <input type="hidden" name="view" value="{{ filters.view }}">
+            {% if filters.calendar_month %}<input type="hidden" name="calendar_month" value="{{ filters.calendar_month }}">{% endif %}
+            {% if filters.calendar_year %}<input type="hidden" name="calendar_year" value="{{ filters.calendar_year }}">{% endif %}
+            {% if filters.show_closed %}<input type="hidden" name="show_closed" value="1">{% endif %}
+            <input type="hidden" name="stale_days" value="{{ filters.stale_days }}">
+            <span class="add-label">关键词</span>
+            <div class="add-row">
+              <input name="q" value="{{ filters.q }}" placeholder="搜索标题、标签、备注…">
+              <button type="submit">搜索</button>
+            </div>
+          </form>
+
+          <form class="add-filter" hx-get="/partials/main" hx-target="#app-main" hx-swap="outerHTML" hx-trigger="change">
+            {% for p in filters.projects %}<input type="hidden" name="project" value="{{ p }}">{% endfor %}
+            {% if filters.date_from %}<input type="hidden" name="date_from" value="{{ filters.date_from }}">{% endif %}
+            {% if filters.date_to %}<input type="hidden" name="date_to" value="{{ filters.date_to }}">{% endif %}
+            {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ filters.sort }}">
+            <input type="hidden" name="view" value="{{ filters.view }}">
+            {% if filters.calendar_month %}<input type="hidden" name="calendar_month" value="{{ filters.calendar_month }}">{% endif %}
+            {% if filters.calendar_year %}<input type="hidden" name="calendar_year" value="{{ filters.calendar_year }}">{% endif %}
+            <input type="hidden" name="show_closed" value="{% if filters.show_closed %}1{% else %}0{% endif %}" data-show-closed-hidden>
+            <span class="add-label">旧任务</span>
+            <div class="add-row add-row-tight">
+              <label class="toggle-label">
+                <input type="checkbox" class="hide-old-toggle" {% if filters.show_closed %}checked{% endif %}>
+                显示旧任务
+              </label>
+              <input type="number" name="stale_days" min="1" max="365" value="{{ filters.stale_days }}" class="stale-days-input">
+              <span class="muted">天</span>
+            </div>
+          </form>
+
+          {% if projects %}
+            <form class="add-filter" hx-get="/partials/main" hx-target="#app-main" hx-swap="outerHTML" hx-trigger="change">
+              {% if filters.date_from %}<input type="hidden" name="date_from" value="{{ filters.date_from }}">{% endif %}
+              {% if filters.date_to %}<input type="hidden" name="date_to" value="{{ filters.date_to }}">{% endif %}
+              {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+              <input type="hidden" name="sort" value="{{ filters.sort }}">
+              <input type="hidden" name="view" value="{{ filters.view }}">
+              {% if filters.calendar_month %}<input type="hidden" name="calendar_month" value="{{ filters.calendar_month }}">{% endif %}
+              {% if filters.calendar_year %}<input type="hidden" name="calendar_year" value="{{ filters.calendar_year }}">{% endif %}
+              {% if filters.show_closed %}<input type="hidden" name="show_closed" value="1">{% endif %}
+              <input type="hidden" name="stale_days" value="{{ filters.stale_days }}">
+              <span class="add-label">项目</span>
+              <div class="project-checks">
+                {% for p in projects %}
+                  <label class="project-check">
+                    <input type="checkbox" name="project" value="{{ p.name }}"{% if p.name in filters.projects %} checked{% endif %}>
+                    <span class="swatch" style="background: {{ p.color }}"></span>{{ p.name }}
+                  </label>
+                {% endfor %}
+              </div>
+            </form>
+          {% endif %}
+
+          <form class="add-filter" hx-get="/partials/main" hx-target="#app-main" hx-swap="outerHTML">
+            {% for p in filters.projects %}<input type="hidden" name="project" value="{{ p }}">{% endfor %}
+            {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+            <input type="hidden" name="sort" value="{{ filters.sort }}">
+            <input type="hidden" name="view" value="{{ filters.view }}">
+            {% if filters.calendar_month %}<input type="hidden" name="calendar_month" value="{{ filters.calendar_month }}">{% endif %}
+            {% if filters.calendar_year %}<input type="hidden" name="calendar_year" value="{{ filters.calendar_year }}">{% endif %}
+            {% if filters.show_closed %}<input type="hidden" name="show_closed" value="1">{% endif %}
+            <input type="hidden" name="stale_days" value="{{ filters.stale_days }}">
+            <span class="add-label">日期范围</span>
+            <div class="add-row">
+              <input type="date" name="date_from" value="{{ filters.date_from }}">
+              <input type="date" name="date_to" value="{{ filters.date_to }}">
+              <button type="submit">应用</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <div class="pills">
+        {% for pill in filters.pills %}
+          {% set ns = namespace(label=pill.label) %}
+          {% if ns.label.startswith('Milestone: ') %}{% set ns.label = '里程碑：' ~ ns.label[10:] %}{% endif %}
+          {% if ns.label.startswith('Project: ') %}{% set ns.label = '项目：' ~ ns.label[8:] %}{% endif %}
+          {% if ns.label.startswith('From ') %}{% set ns.label = '自 ' ~ ns.label[5:] %}{% endif %}
+          {% if ns.label.startswith('To ') %}{% set ns.label = '至 ' ~ ns.label[3:] %}{% endif %}
+          {% if ns.label.startswith('Show old stuff (') %}{% set ns.label = '显示旧任务（' ~ ns.label[16:-3] ~ ' 天以上）' %}{% endif %}
+          <button class="pill" {% if pill.color %}style="background: {{ pill.color }}22; border-color: {{ pill.color }}; color: {{ pill.color }}"{% endif %} hx-get="/partials/main?{{ pill.remove }}" hx-target="#app-main" hx-swap="outerHTML">{{ ns.label }}<span class="x">×</span></button>
+        {% else %}
+          <span class="muted no-filters">未应用筛选</span>
+        {% endfor %}
+        {% if filters.pills %}
+          <button class="pill clear" hx-get="/partials/main?view={{ filters.view }}" hx-target="#app-main" hx-swap="outerHTML">清除全部</button>
+        {% endif %}
+      </div>
+
+      <span class="spacer"></span>
+      <a class="btn-link" href="/export/csv{% if filters.query %}?{{ filters.query }}{% endif %}">导出 CSV</a>
+      <a class="btn-link" href="/export/json{% if filters.query %}?{{ filters.query }}{% endif %}">导出 JSON</a>
+
+      <div class="git-chip{% if not git.tracked %} untracked{% endif %}" title="{% if git.tracked %}分支 {{ git.branch }}{% if git.upstream %} → {{ git.upstream }}{% endif %}{% else %}{{ git.message or '该工作区不在 Git 仓库内' }}{% endif %}">
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 3v12m0 0a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0-12a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0 0c0 3-2 4-6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        {% if git.tracked %}
+          <span class="git-branch">{{ git.branch or '游离状态' }}</span>
+          {% if git.upstream %}
+            {% if git.ahead %}<span class="git-badge ahead" title="领先 {{ git.upstream }} {{ git.ahead }} 个提交">↑{{ git.ahead }}</span>{% endif %}
+            {% if git.behind %}<span class="git-badge behind" title="落后 {{ git.upstream }} {{ git.behind }} 个提交">↓{{ git.behind }}</span>{% endif %}
+            {% if not git.ahead and not git.behind and not git.dirty %}<span class="git-badge ok" title="已与 {{ git.upstream }} 同步">✓ 已同步</span>{% endif %}
+          {% else %}
+            <span class="git-badge warn" title="未配置上游远程仓库">无远程</span>
+          {% endif %}
+          {% if git.dirty %}<span class="git-badge dirty" title="{{ git.dirty }} 个未提交变更">●{{ git.dirty }}</span>{% endif %}
+          <form hx-post="/git/sync" hx-target="#app-main" hx-swap="outerHTML" class="git-sync-form">
+            {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+            <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+            <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+            <input type="hidden" name="f_q" value="{{ filters.q }}">
+            <input type="hidden" name="f_view" value="{{ filters.view }}">
+            <input type="hidden" name="f_sort" value="{{ filters.sort }}">
+            <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+            <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+            <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+            <input type="hidden" name="f_calendar_month" value="{{ filters.calendar_month }}">
+            <input type="hidden" name="f_calendar_year" value="{{ filters.calendar_year }}">
+            <button type="submit" class="git-sync-btn" title="提交本地变更，并执行拉取和推送">同步</button>
+          </form>
+        {% else %}
+          <span class="git-branch">非 Git 仓库</span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if git_message %}
+      {% set ns = namespace(msg=git_message) %}
+      {% for en, zh in GITMSG.items() %}{% if ns.msg == en %}{% set ns.msg = zh %}{% endif %}{% endfor %}
+      {% if ns.msg.startswith('Commit failed: ') %}{% set ns.msg = '提交失败：' ~ ns.msg[15:] %}{% endif %}
+      {% if ns.msg.startswith('Pull failed: ') %}{% set ns.msg = '拉取失败：' ~ ns.msg[13:] %}{% endif %}
+      {% if ns.msg.startswith('Push failed: ') %}{% set ns.msg = '推送失败：' ~ ns.msg[13:] %}{% endif %}
+      {% if ns.msg.startswith('Synced with ') %}{% set ns.msg = '已与 ' ~ ns.msg[12:-1] ~ ' 同步。' %}{% endif %}
+      <div class="git-toast" role="status">
+        <span class="git-toast-msg">{{ ns.msg }}</span>
+        <button type="button" class="git-toast-close" aria-label="关闭" onclick="this.closest('.git-toast').remove()">×</button>
+      </div>
+    {% endif %}
+
+    <div class="view-bar">
+      <div class="view-switch">
+        <button class="{% if filters.view == 'list' %}active{% endif %}" hx-get="/partials/main?view=list{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">任务列表</button>
+        <button class="{% if filters.view == 'board' %}active{% endif %}" hx-get="/partials/main?view=board{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">任务看板</button>
+        <button class="{% if filters.view == 'gantt' %}active{% endif %}" hx-get="/partials/main?view=gantt{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">甘特图</button>
+        <button class="{% if filters.view == 'calendar' %}active{% endif %}" hx-get="/partials/main?view=calendar{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">日历</button>
+        <button class="{% if filters.view == 'milestones' %}active{% endif %}" hx-get="/partials/main?view=milestones{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">里程碑</button>
+        <button class="{% if filters.view == 'projects' %}active{% endif %}" hx-get="/partials/main?view=projects{% if filters.query %}&{{ filters.query }}{% endif %}" hx-target="#app-main" hx-swap="outerHTML">项目</button>
+      </div>
+      {% if filters.view == 'calendar' %}
+        <div class="calendar-nav">
+          <a class="calendar-nav-btn year" hx-get="/partials/main?{{ filters.calendar_year_prev_query }}" hx-target="#app-main" hx-swap="outerHTML">«</a>
+          <a class="calendar-nav-btn" hx-get="/partials/main?{{ filters.calendar_prev_query }}" hx-target="#app-main" hx-swap="outerHTML">‹</a>
+          <form class="calendar-jump" hx-get="/partials/main" hx-target="#app-main" hx-swap="outerHTML" hx-trigger="change">
+            {% for p in filters.projects %}<input type="hidden" name="project" value="{{ p }}">{% endfor %}
+            {% if filters.date_from %}<input type="hidden" name="date_from" value="{{ filters.date_from }}">{% endif %}
+            {% if filters.date_to %}<input type="hidden" name="date_to" value="{{ filters.date_to }}">{% endif %}
+            {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+            <input type="hidden" name="view" value="calendar">
+            <input type="hidden" name="sort" value="{{ filters.sort }}">
+            {% if filters.show_closed %}<input type="hidden" name="show_closed" value="1">{% endif %}
+            <input type="hidden" name="stale_days" value="{{ filters.stale_days }}">
+            <label class="calendar-jump-field">
+              <span>月</span>
+              <select name="calendar_month">
+                {% for month in calendar.month_options %}
+                  {% set mns = namespace(label=month.label) %}
+                  {% for en, zh in MONTH_ZH.items() %}{% if en in mns.label %}{% set mns.label = mns.label.replace(en, zh) %}{% endif %}{% endfor %}
+                  <option value="{{ month.value }}"{% if month.value == filters.calendar_month %} selected{% endif %}>{{ mns.label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="calendar-jump-field">
+              <span>年</span>
+              <input type="number" name="calendar_year" value="{{ filters.calendar_year }}" min="1900" max="3000">
+            </label>
+            <button type="submit">跳转</button>
+          </form>
+          <a class="calendar-nav-btn" hx-get="/partials/main?{{ filters.calendar_next_query }}" hx-target="#app-main" hx-swap="outerHTML">›</a>
+          <a class="calendar-nav-btn year" hx-get="/partials/main?{{ filters.calendar_year_next_query }}" hx-target="#app-main" hx-swap="outerHTML">»</a>
+        </div>
+      {% endif %}
+      <form class="new-task-form" hx-post="/tasks/create" hx-target="#app-main" hx-swap="outerHTML">
+        <input name="title" placeholder="新任务标题">
+        {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+        <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+        <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+        <input type="hidden" name="f_q" value="{{ filters.q }}">
+        <input type="hidden" name="f_view" value="{{ filters.view }}">
+        <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+        <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+        <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+        <input type="hidden" name="f_calendar_month" value="{{ filters.calendar_month }}">
+        <input type="hidden" name="f_calendar_year" value="{{ filters.calendar_year }}">
+        <button type="submit">创建任务</button>
+      </form>
+    </div>
+
+    {% if selected_milestone and filters.view != 'milestones' %}
+      {% include "partials/milestone_banner.html" %}
+    {% endif %}
+
+    {% if filters.view == 'list' %}
+      {% include "partials/task_list.html" %}
+    {% elif filters.view == 'gantt' %}
+      <section class="panel">{% include "partials/timeline.html" %}</section>
+    {% elif filters.view == 'calendar' %}
+      <section class="panel">{% include "partials/calendar.html" %}</section>
+    {% elif filters.view == 'milestones' %}
+      {% include "partials/milestones.html" %}
+    {% elif filters.view == 'projects' %}
+      {% include "partials/projects.html" %}
+    {% else %}
+      {% include "partials/board.html" %}
+    {% endif %}
+  </section>
+
+  <button
+    type="button"
+    class="pane-resizer"
+    data-pane-resizer
+    aria-label="调整详情面板宽度"
+    title="拖动调整详情面板宽度，双击重置。"
+    aria-orientation="vertical"
+  ></button>
+  <aside id="task-panel" class="side-panel">
+    {% if selected_task %}
+      {% include "partials/task_panel.html" %}
+    {% elif selected_milestone %}
+      {% include "partials/milestone_panel.html" %}
+    {% else %}
+      <div class="empty-panel">
+        <h2>选择一个任务</h2>
+        <p>选中任务后将在此显示详情。</p>
+      </div>
+    {% endif %}
+  </aside>
+</main>

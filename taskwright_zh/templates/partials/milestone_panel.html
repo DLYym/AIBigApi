@@ -1,0 +1,171 @@
+{% set ZH_STATUS = {'backlog': '待办', 'working': '进行中', 'blocked': '受阻', 'done': '已完成'} %}
+{% set ZH_MS = {'planned': '已计划', 'active': '进行中', 'done': '已完成'} %}
+<div class="panel-scroll">
+  <div class="panel-heading sticky">
+    <div>
+      <span class="ms-status {{ selected_milestone.status }}">{{ ZH_MS.get(selected_milestone.status, selected_milestone.status) }}</span>
+      <h2>{{ selected_milestone.title }}</h2>
+    </div>
+    <button class="btn-link" hx-get="/partials/main?milestone={{ selected_milestone.id }}&view={{ filters.view if filters.view != 'milestones' else 'board' }}{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#app-main" hx-swap="outerHTML" title="将看板筛选至该里程碑">筛选任务</button>
+  </div>
+
+  <form hx-post="/milestones/{{ selected_milestone.id }}/save" hx-target="#app-main" hx-swap="outerHTML" class="task-form">
+    <input type="hidden" name="f_view" value="{{ filters.view }}">
+    <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+    <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+    <label>标题<input name="title" value="{{ selected_milestone.title }}" required></label>
+    <div class="form-grid">
+      <label>状态
+        <select name="status">
+          {% for s in ['planned', 'active', 'done'] %}<option value="{{ s }}" {% if selected_milestone.status == s %}selected{% endif %}>{{ ZH_MS.get(s, s) }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>颜色
+        <input type="color" name="color" value="{{ selected_milestone.color or '#3567e0' }}" class="ms-color-input">
+      </label>
+    </div>
+    <label class="field-label">项目 <span class="hint">一个里程碑可关联多个项目。</span></label>
+    <div class="ms-projects" data-ms-projects>
+      <div class="ms-proj-chips">
+        {% for name in selected_milestone.projects %}
+          <span class="ms-proj-chip" data-name="{{ name }}">
+            <span class="swatch" style="background: {{ project_colors.get(name, '#2e6fd8') }}"></span>{{ name }}
+            <input type="hidden" name="projects" value="{{ name }}">
+            <button type="button" class="ms-proj-x" data-ms-proj-remove aria-label="移除项目">×</button>
+          </span>
+        {% endfor %}
+      </div>
+      {% if projects %}
+        <select class="ms-proj-select" data-ms-proj-select>
+          <option value="">添加项目…</option>
+          {% for p in projects if p.name not in selected_milestone.projects %}<option value="{{ p.name }}" data-color="{{ p.color }}">{{ p.name }}</option>{% endfor %}
+        </select>
+      {% else %}
+        <span class="muted">还没有项目，请在“项目”视图中创建。</span>
+      {% endif %}
+    </div>
+    <label>摘要<textarea name="summary" rows="2">{{ selected_milestone.summary }}</textarea></label>
+    <label>描述<textarea name="description" rows="5">{{ selected_milestone.description }}</textarea></label>
+    <div class="form-grid">
+      <label>开始日期<input type="date" name="start_date" value="{{ selected_milestone.start_date or '' }}"></label>
+      <label>目标日期<input type="date" name="target_date" value="{{ selected_milestone.target_date or '' }}"></label>
+    </div>
+    <button type="submit">保存里程碑</button>
+  </form>
+
+  <section class="subsection">
+    <h3>任务 {% if rollup %}<span class="notes-count-badge">{{ rollup.total }}</span>{% endif %}</h3>
+
+    <div class="ms-add" data-ms-add data-mid="{{ selected_milestone.id }}" data-view="{{ filters.view }}">
+      <div class="ms-add-search">
+        <input type="text" class="ms-add-input" placeholder="添加任务——按名称搜索…" autocomplete="off">
+        <div class="ms-add-menu" hidden>
+          {% for t in task_index %}
+            <button type="button" class="ms-add-option" data-id="{{ t.id }}" data-search="{{ (t.title ~ ' ' ~ t.id ~ ' ' ~ t.project)|lower }}" hx-post="/milestones/{{ selected_milestone.id }}/tasks/{{ t.id }}/add?f_view={{ filters.view }}{% if filters.show_closed %}&f_show_closed=1{% endif %}&f_stale_days={{ filters.stale_days }}" hx-target="#app-main" hx-swap="outerHTML"{% if t.id in selected_milestone.task_ids %} hidden{% endif %}>
+              <span class="dep-option-title">{{ t.title }}</span>
+              <span class="dep-option-meta">
+                <span class="dep-status {{ t.status }}">{{ ZH_STATUS.get(t.status, t.status) }}</span>
+                {% if t.project %}<span class="dep-proj">{{ t.project }}</span>{% endif %}
+                {% if t.due_date %}<span class="dep-due">截止 {{ t.due_date }}</span>{% endif %}
+                <span class="dep-id">{{ t.id }}</span>
+              </span>
+            </button>
+          {% endfor %}
+          <p class="dep-empty muted" hidden>没有匹配的任务。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="ms-task-box">
+      <ul class="ms-task-list">
+        {% for t in rollup.tasks %}
+          <li class="ms-task {{ t.status }}">
+            <button type="button" class="ms-task-open" hx-get="/tasks/{{ t.id }}/panel?view={{ filters.view }}&milestone={{ selected_milestone.id }}{% if filters.show_closed %}&show_closed=1{% endif %}&stale_days={{ filters.stale_days }}" hx-target="#task-panel" hx-swap="innerHTML">
+              <span class="ms-task-title">{{ t.title }}</span>
+              <span class="ms-task-meta">
+                <span class="status-pill {{ t.status }}">{{ ZH_STATUS.get(t.status, t.status) }}</span>
+                {% if t.project %}<span class="project" style="background: {{ project_colors.get(t.project, '#2e6fd8') }}22; color: {{ project_colors.get(t.project, '#2e6fd8') }}">{{ t.project }}</span>{% endif %}
+                {% if t.due_date %}<span class="muted">截止 {{ t.due_date }}</span>{% endif %}
+              </span>
+            </button>
+            <button type="button" class="ms-task-remove" hx-post="/milestones/{{ selected_milestone.id }}/tasks/{{ t.id }}/remove?f_view={{ filters.view }}{% if filters.show_closed %}&f_show_closed=1{% endif %}&f_stale_days={{ filters.stale_days }}" hx-target="#app-main" hx-swap="outerHTML" title="从里程碑移除" aria-label="从里程碑移除">×</button>
+          </li>
+        {% else %}
+          <li class="muted ms-empty">暂无任务。可在上方搜索添加，或点击下方“+ 新建任务”。</li>
+        {% endfor %}
+      </ul>
+      <form hx-post="/milestones/{{ selected_milestone.id }}/tasks/new" hx-target="#app-main" hx-swap="outerHTML" class="ms-new-task-bar">
+        <input type="hidden" name="f_view" value="{{ filters.view }}">
+        <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+        <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+        <button type="submit" class="ms-new-task-btn" title="快速向该里程碑添加新任务">+ 新建任务</button>
+      </form>
+    </div>
+    {% if rollup and rollup.missing %}
+      <p class="muted ms-missing">⚠ {{ rollup.missing|length }} 个引用的任务已不存在。</p>
+    {% endif %}
+  </section>
+
+  <section class="subsection notes-section">
+    <div class="notes-head">
+      <h3>备注 {% if selected_milestone.notes %}<span class="notes-count-badge">{{ selected_milestone.notes|length }}</span>{% endif %}</h3>
+    </div>
+    <div class="notes-list">
+      {% for note in selected_milestone.notes|reverse %}
+        <article class="note">
+          <small>{{ note.created_at }}</small>
+          <div class="markdown">{{ note.body|markdown|safe }}</div>
+        </article>
+      {% else %}
+        <p class="muted">暂无备注，在下方添加第一条。</p>
+      {% endfor %}
+    </div>
+    <form hx-post="/milestones/{{ selected_milestone.id }}/note" hx-target="#task-panel" hx-swap="innerHTML" class="inline-form note-add">
+      <input type="hidden" name="f_view" value="{{ filters.view }}">
+      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+      <label class="field-label">添加备注</label>
+      <textarea name="body" rows="3" placeholder="使用 Markdown 书写备注…"></textarea>
+      <button type="submit">添加备注</button>
+    </form>
+  </section>
+
+  <section class="subsection">
+    <h3>附件</h3>
+    <ul class="attachment-list">
+      {% for att in selected_milestone.attachments %}
+        <li class="attachment-item">
+          {% if att.kind == 'image' %}
+            <a href="/{{ att.path }}" target="_blank" class="attachment-thumb"><img src="/{{ att.path }}" alt="{{ att.filename }}"></a>
+          {% else %}
+            <span class="attachment-icon" aria-hidden="true">📄</span>
+          {% endif %}
+          <div class="attachment-info">
+            <a href="/{{ att.path }}" target="_blank" class="attachment-name">{{ att.filename }}</a>
+            {% if att.description %}<p class="attachment-desc">{{ att.description }}</p>{% endif %}
+            <div class="attachment-meta">
+              {% if att.uploaded_at %}<span title="上传于">{{ att.uploaded_at[:10] }}{% if att.uploaded_at[11:16] %} {{ att.uploaded_at[11:16] }}{% endif %}</span>{% endif %}
+              <a href="/{{ att.path }}" download class="attachment-dl">下载</a>
+            </div>
+          </div>
+        </li>
+      {% else %}
+        <li class="muted">暂无附件。</li>
+      {% endfor %}
+    </ul>
+    <form hx-post="/milestones/{{ selected_milestone.id }}/attachment" hx-target="#task-panel" hx-swap="innerHTML" enctype="multipart/form-data" class="attachment-form">
+      <input type="hidden" name="f_view" value="{{ filters.view }}">
+      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+      <input type="file" name="attachment" required>
+      <input type="text" name="description" placeholder="描述（可选）">
+      <button type="submit">上传</button>
+    </form>
+  </section>
+
+  <form action="/milestones/{{ selected_milestone.id }}/delete" method="post" onsubmit="return confirm('确定删除里程碑 {{ selected_milestone.title }}？其中的任务不会被删除。')" class="danger-zone">
+    <button type="submit">删除里程碑</button>
+  </form>
+
+  <p class="task-id-footer">里程碑 ID：<span class="mono">{{ selected_milestone.id }}</span></p>
+</div>
