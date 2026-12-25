@@ -16,6 +16,9 @@ import uvicorn
 import webview
 
 import taskwright.app as tw_app
+import taskwright.models as tw_models
+import taskwright.render as tw_render
+import taskwright.task_store as tw_store
 
 
 def patch_windows_no_console() -> None:
@@ -32,6 +35,36 @@ def patch_windows_no_console() -> None:
         orig_init(self, *args, creationflags=creationflags | no_window, **kwargs)
 
     subprocess.Popen.__init__ = patched_init
+
+
+def patch_taskwright_statuses() -> None:
+    """新增「测试中」(testing) 任务状态。
+
+    TaskStatus 是 pydantic Literal，需要改写字段 annotation 并重建模型校验；
+    STATUSES 列表与 taskwright.app 内的引用是同一对象，insert 后看板列、
+    状态下拉等会同步包含新状态。
+    """
+    from typing import Literal
+
+    new_literal = Literal["backlog", "working", "blocked", "testing", "done"]
+    tw_models.TaskStatus = new_literal
+    field = tw_models.Task.model_fields["status"]
+    field.annotation = new_literal
+    tw_models.Task.model_rebuild(force=True)
+
+    tw_render.STATUSES.insert(3, "testing")
+    tw_render.STATUS_ORDER["testing"] = 2.5
+
+
+TESTING_CSS_MARKER = "/* taskwright-zh: testing status */"
+TESTING_CSS = """/* taskwright-zh: testing status */
+:root { --testing: #8b5cf6; }
+.status-pill.testing { background: var(--testing); }
+.cal-task.testing { background: var(--testing); }
+.task-card.testing { border-left: 5px solid var(--testing); }
+.timeline-bar.testing { background: var(--testing); }
+.dep-status.testing { color: var(--testing); }
+"""
 
 
 def prepare_localized_ui() -> Path | None:
@@ -53,6 +86,11 @@ def prepare_localized_ui() -> Path | None:
     dst_static = local_pkg / "static"
     if src_static.exists() and not dst_static.exists():
         shutil.copytree(src_static, dst_static)
+
+    dst_css = dst_static / "app.css"
+    if dst_css.exists() and TESTING_CSS_MARKER not in dst_css.read_text(encoding="utf-8"):
+        with dst_css.open("a", encoding="utf-8") as fh:
+            fh.write(TESTING_CSS)
 
     tw_app.PACKAGE_DIR = local_pkg
     return local_pkg
@@ -98,12 +136,102 @@ def check_git() -> str | None:
         return None
 
 
+def patch_calendar_spans() -> None:
+    """日历按任务时间区间显示：开始日到截止日的每一天都出现任务色块。
+
+    原版只把任务放在锚点日（截止日优先）。这里先调用原版拿到月网格骨架，
+    再用区间覆盖关系重填每天的任务；设置了日期筛选时只在筛选范围内显示。
+    """
+    orig_build = tw_render.build_calendar
+    parse_date = tw_render.parse_date
+
+    def build_calendar_spans(tasks, date_from="", date_to="", focus_month=None, focus_year=None):
+        result = orig_build(tasks, date_from, date_to, focus_month, focus_year)
+
+        spans = []
+        for task in tasks:
+            start = parse_date(task.start_date)
+            due = parse_date(task.due_date)
+            if not start and not due:
+                continue
+            spans.append((start or due, due or start, task))
+
+        # 原版 in_range 按锚点事件（截止日）min/max 计算，会把跨度前半段标为灰显日。
+        # 未设置日期筛选时，按完整区间跨度扩展显示范围；有筛选时保持筛选范围。
+        if date_from or date_to:
+            lo, hi = result["start"], result["end"]
+        elif spans:
+            lo = min(result["start"], min(s for s, _, _ in spans)) if result["start"] else min(s for s, _, _ in spans)
+            hi = max(result["end"], max(e for _, e, _ in spans)) if result["end"] else max(e for _, e, _ in spans)
+            result["start"], result["end"] = lo, hi
+        else:
+            lo, hi = result["start"], result["end"]
+
+        for week in result["weeks"]:
+            for day in week:
+                in_range = lo <= day["date"] <= hi
+                day["in_range"] = in_range
+                day["tasks"] = [
+                    task for span_start, span_end, task in spans
+                    if span_start <= day["date"] <= span_end and in_range
+                ]
+        return result
+
+    tw_render.build_calendar = build_calendar_spans
+    # taskwright.app 在模块导入时绑定了原函数，需要同步替换其命名空间引用
+    tw_app.build_calendar = build_calendar_spans
+
+
+def patch_json_export(workspace: Path) -> None:
+    """JSON 导出补充 notes / checklist / 里程碑归属。
+
+    原版导出只有标题、摘要、描述等字段，日常在备注里记录的进展、数据、
+    结果带不出来；年终把导出 JSON 交给 AI 做总结时这些是核心素材。
+    """
+    orig_export = tw_render.tasks_to_jsonantt
+
+    def export_with_details(tasks, **kwargs):
+        result = orig_export(tasks, **kwargs)
+
+        notes_by_id = {t.id: t.notes for t in tasks if t.notes}
+        checklist_by_id = {t.id: t.checklist for t in tasks if t.checklist}
+        milestone_by_task = {}
+        for ms in tw_store.load_all_milestones(workspace):
+            for task_id in ms.task_ids:
+                milestone_by_task.setdefault(task_id, []).append(ms.title)
+
+        for layer in result["tasks"]:
+            for entry in layer["tasks"]:
+                task_id = entry["id"]
+                if task_id in notes_by_id:
+                    entry["notes"] = [
+                        {"created_at": n.created_at, "body": n.body} for n in notes_by_id[task_id]
+                    ]
+                if task_id in checklist_by_id:
+                    entry["checklist"] = [
+                        {"text": i.text, "done": i.done} for i in checklist_by_id[task_id]
+                    ]
+                if task_id in milestone_by_task:
+                    entry["milestones"] = milestone_by_task[task_id]
+        return result
+
+    tw_render.tasks_to_jsonantt = export_with_details
+    # taskwright.app 导入时绑定了原函数，需同步替换其命名空间引用
+    tw_app.tasks_to_jsonantt = export_with_details
+
+
 def main():
     patch_windows_no_console()
+    patch_taskwright_statuses()
+    patch_calendar_spans()
     prepare_localized_ui()
+
+    # pywebview 默认拦截下载（导出 CSV/JSON 无反应），开启后弹系统"另存为"对话框
+    webview.settings["ALLOW_DOWNLOADS"] = True
 
     workspace = get_default_workspace()
     workspace.mkdir(parents=True, exist_ok=True)
+    patch_json_export(workspace)
 
     git_version = check_git()
 
