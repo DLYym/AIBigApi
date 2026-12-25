@@ -4,14 +4,18 @@ Windows 打包用 PyInstaller；开发模式可直接 `python desktop_app.py`。
 """
 
 import os
+import json
 import shutil
 import socket
 import subprocess
 import sys
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
+from fastapi import Form
+from fastapi.responses import HTMLResponse
 import uvicorn
 import webview
 
@@ -19,6 +23,8 @@ import taskwright.app as tw_app
 import taskwright.models as tw_models
 import taskwright.render as tw_render
 import taskwright.task_store as tw_store
+
+APP_STATE = {"quit": False, "tray_ok": False}
 
 
 def patch_windows_no_console() -> None:
@@ -56,14 +62,23 @@ def patch_taskwright_statuses() -> None:
     tw_render.STATUS_ORDER["testing"] = 2.5
 
 
-TESTING_CSS_MARKER = "/* taskwright-zh: testing status */"
-TESTING_CSS = """/* taskwright-zh: testing status */
+EXTRA_CSS_MARKER = "/* taskwright-zh: custom styles */"
+EXTRA_CSS = """/* taskwright-zh: custom styles */
 :root { --testing: #8b5cf6; }
 .status-pill.testing { background: var(--testing); }
 .cal-task.testing { background: var(--testing); }
 .task-card.testing { border-left: 5px solid var(--testing); }
 .timeline-bar.testing { background: var(--testing); }
 .dep-status.testing { color: var(--testing); }
+.achievement-note {
+  width: 100%;
+  margin: 4px 0 6px;
+  border: 1px solid var(--border, #d0d7e2);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  resize: vertical;
+}
 """
 
 
@@ -88,9 +103,9 @@ def prepare_localized_ui() -> Path | None:
         shutil.copytree(src_static, dst_static)
 
     dst_css = dst_static / "app.css"
-    if dst_css.exists() and TESTING_CSS_MARKER not in dst_css.read_text(encoding="utf-8"):
+    if dst_css.exists() and EXTRA_CSS_MARKER not in dst_css.read_text(encoding="utf-8"):
         with dst_css.open("a", encoding="utf-8") as fh:
-            fh.write(TESTING_CSS)
+            fh.write(EXTRA_CSS)
 
     tw_app.PACKAGE_DIR = local_pkg
     return local_pkg
@@ -220,10 +235,115 @@ def patch_json_export(workspace: Path) -> None:
     tw_app.tasks_to_jsonantt = export_with_details
 
 
+def patch_filter_notes() -> None:
+    """全局搜索覆盖备注和清单内容。
+
+    原版关键词只匹配标题/摘要/描述/标签；这里补充备注正文和清单项，
+    让平时记在备注里的成果也能被搜到。
+    """
+    orig_filter = tw_render.filter_tasks
+
+    def filter_with_notes(tasks, projects=None, date_from="", date_to="", q=""):
+        base_result = orig_filter(tasks, projects, date_from, date_to, q)
+        needle = (q or "").strip().lower()
+        if not needle:
+            return base_result
+
+        # 项目/日期筛选不变（q 置空复用原版逻辑得到候选集），
+        # 在候选集中追加备注/清单命中的任务，保持原有排序。
+        superset = orig_filter(tasks, projects, date_from, date_to, "")
+        base_ids = {t.id for t in base_result}
+        return [
+            t for t in superset
+            if t.id in base_ids
+            or needle in " ".join(
+                [n.body for n in t.notes] + [i.text for i in t.checklist]
+            ).lower()
+        ]
+
+    tw_render.filter_tasks = filter_with_notes
+    tw_app.filter_tasks = filter_with_notes
+
+
+def add_custom_routes(app, workspace: Path) -> None:
+    """完成任务前提醒记录成果：带备注字段的新完成端点。"""
+
+    @app.post("/zh/complete/{task_id}")
+    async def complete_with_achievement(task_id: str, achievement_note: str = Form("")):
+        task = tw_store.load_task(workspace, task_id)
+        note_text = achievement_note.strip()
+        if note_text:
+            task.notes.append(tw_models.Note(body="✅ 成果：" + note_text))
+        if task.status != "done":
+            task.status = "done"
+            task.percent_complete = 100
+            if not task.completed_date:
+                task.completed_date = date.today().isoformat()
+        tw_store.save_task(workspace, task)
+        return HTMLResponse("", headers={"HX-Redirect": "/"})
+
+
+def get_app_data_dir() -> Path:
+    base = os.environ.get("APPDATA") or str(Path.home())
+    return Path(base) / "Taskwright"
+
+
+def load_window_state() -> dict:
+    try:
+        return json.loads((get_app_data_dir() / "window_state.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_window_state(**values) -> None:
+    state = load_window_state()
+    state.update(values)
+    try:
+        get_app_data_dir().mkdir(parents=True, exist_ok=True)
+        (get_app_data_dir() / "window_state.json").write_text(
+            json.dumps(state), encoding="utf-8"
+        )
+    except OSError:
+        pass
+
+
+def make_tray_image():
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((4, 4, 60, 60), fill=(46, 111, 216, 255))
+    draw.line((18, 34, 28, 44), fill="white", width=6)
+    draw.line((28, 44, 46, 22), fill="white", width=6)
+    return image
+
+
+def start_tray(window) -> None:
+    """系统托盘：关闭窗口时最小化到托盘，托盘菜单可恢复或退出。"""
+    import pystray
+
+    def show_window(icon, item):
+        window.show()
+
+    def quit_app(icon, item):
+        APP_STATE["quit"] = True
+        icon.stop()
+        window.destroy()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("显示窗口", show_window, default=True),
+        pystray.MenuItem("退出", quit_app),
+    )
+    icon = pystray.Icon("Taskwright", make_tray_image(), "Taskwright", menu)
+    threading.Thread(target=icon.run, daemon=True).start()
+    APP_STATE["tray_ok"] = True
+
+
 def main():
     patch_windows_no_console()
     patch_taskwright_statuses()
     patch_calendar_spans()
+    patch_filter_notes()
     prepare_localized_ui()
 
     # pywebview 默认拦截下载（导出 CSV/JSON 无反应），开启后弹系统"另存为"对话框
@@ -241,6 +361,7 @@ def main():
     # create_app 直接返回 FastAPI 实例；传对象而非模块字符串，
     # 避免 PyInstaller 打包后字符串导入失败。
     app = tw_app.create_app(workspace)
+    add_custom_routes(app, workspace)
 
     server_thread = threading.Thread(
         target=uvicorn.run,
@@ -267,14 +388,46 @@ def main():
     else:
         title += "  (Git 未检测到：本地功能可用，pull/push 不可用)"
 
-    webview.create_window(
+    state = load_window_state()
+    # 恢复的位置可能因显示器变更跑到屏幕外，钳制到主屏范围内
+    try:
+        screen = webview.screens[0]
+        if state.get("x") is not None:
+            state["x"] = max(0, min(state["x"], screen.width - 200))
+        if state.get("y") is not None:
+            state["y"] = max(0, min(state["y"], screen.height - 100))
+    except Exception:
+        state.pop("x", None)
+        state.pop("y", None)
+
+    window = webview.create_window(
         title,
         url,
-        width=1440,
-        height=900,
+        width=state.get("width", 1440),
+        height=state.get("height", 900),
+        x=state.get("x"),
+        y=state.get("y"),
         min_size=(1000, 650),
         text_select=True,
     )
+
+    # 记录窗口位置和大小，下次启动恢复
+    window.events.resized += lambda w, h: save_window_state(width=w, height=h)
+    window.events.moved += lambda x, y: save_window_state(x=x, y=y)
+
+    # 关闭窗口 → 最小化到托盘；托盘"退出"才真正退出
+    def on_closing(win):
+        if APP_STATE["quit"] or not APP_STATE["tray_ok"]:
+            return None
+        win.hide()
+        return False
+
+    window.events.closing += on_closing
+
+    try:
+        start_tray(window)
+    except Exception:
+        APP_STATE["tray_ok"] = False  # 托盘不可用时保持原有关闭即退出行为
 
     webview.start()
 

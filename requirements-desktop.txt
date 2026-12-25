@@ -1,4 +1,6 @@
 taskwright>=2026.4
 pywebview>=5.0
 uvicorn>=0.30
+pystray>=0.19
+pillow>=10.0
 pyinstaller>=6.0

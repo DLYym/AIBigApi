@@ -5,21 +5,32 @@
     <div>
       <h2>{{ selected_task.title }}</h2>
     </div>
-    <form hx-post="/tasks/{{ selected_task.id }}/complete" hx-target="#app-main" hx-swap="outerHTML">
-      {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
-      <input type="hidden" name="f_from" value="{{ filters.date_from }}">
-      <input type="hidden" name="f_to" value="{{ filters.date_to }}">
-      <input type="hidden" name="f_q" value="{{ filters.q }}">
-      <input type="hidden" name="f_view" value="{{ filters.view }}">
-      <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
-      <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
-      <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
-      {% if selected_task.status == 'done' %}
+    {% if selected_task.status == 'done' %}
+      <form hx-post="/tasks/{{ selected_task.id }}/complete" hx-target="#app-main" hx-swap="outerHTML">
+        {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+        <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+        <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+        <input type="hidden" name="f_q" value="{{ filters.q }}">
+        <input type="hidden" name="f_view" value="{{ filters.view }}">
+        <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+        <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+        <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
         <button type="submit" class="reopen-btn">重新打开任务</button>
-      {% else %}
+      </form>
+    {% else %}
+      <form hx-post="/zh/complete/{{ selected_task.id }}" hx-target="#app-main" hx-swap="outerHTML">
+        {% for p in filters.projects %}<input type="hidden" name="f_project" value="{{ p }}">{% endfor %}
+        <input type="hidden" name="f_from" value="{{ filters.date_from }}">
+        <input type="hidden" name="f_to" value="{{ filters.date_to }}">
+        <input type="hidden" name="f_q" value="{{ filters.q }}">
+        <input type="hidden" name="f_view" value="{{ filters.view }}">
+        <input type="hidden" name="f_milestone" value="{{ filters.milestone }}">
+        <input type="hidden" name="f_show_closed" value="{% if filters.show_closed %}1{% endif %}">
+        <input type="hidden" name="f_stale_days" value="{{ filters.stale_days }}">
+        <textarea name="achievement_note" class="achievement-note" rows="2" placeholder="✅ 一句话成果记录（可选，将写入备注）——年终总结的素材"></textarea>
         <button type="submit" class="complete-btn">✓ 完成任务</button>
-      {% endif %}
-    </form>
+      </form>
+    {% endif %}
   </div>
 
   <form hx-post="/tasks/{{ selected_task.id }}/save" hx-target="#app-main" hx-swap="outerHTML" class="task-form">
